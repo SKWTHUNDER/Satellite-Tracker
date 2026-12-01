@@ -1,4 +1,3 @@
-
 import numpy as np
 import pandas as pd
 
@@ -9,6 +8,9 @@ from config import (
     SUN_ALTITUDE_LIMIT,
     EARTH_RADIUS_KM
 )
+
+
+MAX_PASSES_TO_REPORT = 3
 
 
 def format_local_time(timestamp, timezone):
@@ -209,6 +211,75 @@ def find_groups(mask, times):
     )
 
 
+def evenly_spaced_records(records, count):
+
+    if count <= 0 or not records:
+        return []
+
+    if len(records) <= count:
+        return records.copy()
+
+    selected_indices = np.linspace(
+        0,
+        len(records) - 1,
+        count,
+        dtype=int
+    )
+
+    return [
+        records[i]
+        for i in selected_indices
+    ]
+
+
+def select_passes_to_report(pass_records):
+
+    if len(pass_records) <= MAX_PASSES_TO_REPORT:
+        return pass_records
+
+    # Separate passes with and without nighttime viewing
+    nighttime_passes = [
+        record for record in pass_records
+        if record["night_groups"]
+    ]
+
+    daytime_passes = [
+        record for record in pass_records
+        if not record["night_groups"]
+    ]
+
+    # Prioritize nighttime passes
+    if len(nighttime_passes) >= MAX_PASSES_TO_REPORT:
+
+        selected = evenly_spaced_records(
+            nighttime_passes,
+            MAX_PASSES_TO_REPORT
+        )
+
+    else:
+
+        selected = nighttime_passes.copy()
+
+        remaining = (
+            MAX_PASSES_TO_REPORT - len(selected)
+        )
+
+        # Fill remaining spots with daytime passes
+        selected.extend(
+            evenly_spaced_records(
+                daytime_passes,
+                remaining
+            )
+        )
+
+    # Display selected passes in chronological order
+    selected.sort(
+        key=lambda record: record["pass_number"]
+    )
+
+    return selected
+
+
 def analyze_satellites(satellite_tables, user_data):
 
     print("\n================================")
@@ -234,9 +305,7 @@ def analyze_satellites(satellite_tables, user_data):
     )
 
     print("City:", user_data["city"])
-
     print("Latitude:", latitude)
-
     print("Longitude:", longitude)
 
     print(
@@ -391,7 +460,7 @@ def analyze_satellites(satellite_tables, user_data):
 
         work["Sunlit"] = sunlit
 
-        # FIND PASSES ABOVE 10 DEGREES
+        # FIND PASSES ABOVE MINIMUM ELEVATION
         above_horizon = (
             work["Elevation (degrees)"].to_numpy()
             >= MIN_ELEVATION_DEG
@@ -402,15 +471,16 @@ def analyze_satellites(satellite_tables, user_data):
             work["Time"]
         )
 
-        print("\nPASSES ABOVE 10 DEGREES")
+        print("\nPASSES ABOVE", MIN_ELEVATION_DEG, "DEGREES")
 
         if not passes:
 
-            print("No passes above 10 degrees found.")
+            print("No passes above the minimum elevation found.")
 
             continue
 
-        nighttime_passes = 0
+        # COLLECT INFORMATION FOR EVERY PASS
+        pass_records = []
 
         for pass_number, indices in enumerate(
             passes,
@@ -433,7 +503,67 @@ def analyze_satellites(satellite_tables, user_data):
                 closest_pass_index
             ]
 
-            print("\nPASS", pass_number)
+            # CHECK NIGHTTIME VIEWING CONDITIONS
+            night_visible = (
+                (pass_data["Elevation (degrees)"].to_numpy()
+                 >= MIN_ELEVATION_DEG)
+                & (pass_data["Sun Elevation (degrees)"].to_numpy()
+                   <= SUN_ALTITUDE_LIMIT)
+                & pass_data["Sunlit"].to_numpy()
+            )
+
+            night_groups = find_groups(
+                night_visible,
+                pass_data["Time"]
+            )
+
+            pass_records.append({
+                "pass_number": pass_number,
+                "pass_data": pass_data,
+                "peak": peak,
+                "closest_pass": closest_pass,
+                "night_groups": night_groups
+            })
+
+        # SELECT UP TO THREE PASSES
+        nighttime_count = sum(
+            bool(record["night_groups"])
+            for record in pass_records
+        )
+
+        selected_passes = select_passes_to_report(
+            pass_records
+        )
+
+        print("\nTOTAL PASSES FOUND:", len(pass_records))
+
+        print(
+            "PASSES WITH NIGHTTIME VIEWING:",
+            nighttime_count
+        )
+
+        print(
+            "\nSHOWING",
+            len(selected_passes),
+            "PASSES"
+        )
+
+        print(
+            "(Nighttime passes are prioritized.)"
+        )
+
+        # DISPLAY SELECTED PASSES
+        for record in selected_passes:
+
+            pass_number = record["pass_number"]
+            pass_data = record["pass_data"]
+            peak = record["peak"]
+            closest_pass = record["closest_pass"]
+            night_groups = record["night_groups"]
+
+            print("\n--------------------------------")
+            print("PASS", pass_number)
+            print("--------------------------------")
 
             print(
                 "Rise (approx.):",
@@ -485,25 +615,10 @@ def analyze_satellites(satellite_tables, user_data):
                 )
             )
 
-            # NIGHTTIME VIEWING CONDITIONS
-            night_visible = (
-                (pass_data["Elevation (degrees)"].to_numpy()
-                 >= MIN_ELEVATION_DEG)
-                & (pass_data["Sun Elevation (degrees)"].to_numpy()
-                   <= SUN_ALTITUDE_LIMIT)
-                & pass_data["Sunlit"].to_numpy()
-            )
-
-            night_groups = find_groups(
-                night_visible,
-                pass_data["Time"]
-            )
-
+            # NIGHTTIME VIEWING RESULT
             print("\nNIGHTTIME VIEWING POSSIBLE:")
 
             if night_groups:
-
-                nighttime_passes += 1
 
                 print("YES")
 
@@ -537,13 +652,6 @@ def analyze_satellites(satellite_tables, user_data):
                     "The satellite does not meet all three "
                     "nighttime viewing conditions during this pass."
                 )
-
-        if nighttime_passes == 0:
-
-            print(
-                "\nNo potential nighttime viewing windows "
-                "were found in the selected date range."
-            )
 
     print("\n================================")
     print("PASS ANALYSIS COMPLETE")
