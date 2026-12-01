@@ -272,7 +272,7 @@ def select_passes_to_report(pass_records):
             )
         )
 
-    # Display selected passes in chronological order
+    # Display selected passes chronologically
     selected.sort(
         key=lambda record: record["pass_number"]
     )
@@ -388,7 +388,7 @@ def analyze_satellites(satellite_tables, user_data):
         elevation = np.degrees(
             np.arcsin(
                 np.clip(
-                    vertical_distance / distances,
+                    vertical_distance / np.maximum(distances, 1e-12),
                     -1,
                     1
                 )
@@ -471,7 +471,11 @@ def analyze_satellites(satellite_tables, user_data):
             work["Time"]
         )
 
-        print("\nPASSES ABOVE", MIN_ELEVATION_DEG, "DEGREES")
+        print(
+            "\nPASSES ABOVE",
+            MIN_ELEVATION_DEG,
+            "DEGREES"
+        )
 
         if not passes:
 
@@ -504,12 +508,19 @@ def analyze_satellites(satellite_tables, user_data):
             ]
 
             # CHECK NIGHTTIME VIEWING CONDITIONS
+            # The pass already contains only samples above
+            # the minimum elevation.
+            dark_sky = (
+                pass_data["Sun Elevation (degrees)"].to_numpy()
+                <= SUN_ALTITUDE_LIMIT
+            )
+
+            satellite_sunlit = (
+                pass_data["Sunlit"].to_numpy()
+            )
+
             night_visible = (
-                (pass_data["Elevation (degrees)"].to_numpy()
-                 >= MIN_ELEVATION_DEG)
-                & (pass_data["Sun Elevation (degrees)"].to_numpy()
-                   <= SUN_ALTITUDE_LIMIT)
-                & pass_data["Sunlit"].to_numpy()
+                dark_sky & satellite_sunlit
             )
 
             night_groups = find_groups(
@@ -648,10 +659,26 @@ def analyze_satellites(satellite_tables, user_data):
 
                 print("NO")
 
-                print(
-                    "The satellite does not meet all three "
-                    "nighttime viewing conditions during this pass."
-                )
+                if not np.any(dark_sky):
+
+                    print(
+                        "Reason: The sky does not get dark enough "
+                        "while the satellite is above the horizon."
+                    )
+
+                elif not np.any(satellite_sunlit):
+
+                    print(
+                        "Reason: The satellite is in Earth's shadow "
+                        "during the sampled pass."
+                    )
+
+                else:
+
+                    print(
+                        "Reason: The dark-sky and sunlit conditions "
+                        "do not overlap during the sampled pass."
+                    )
 
     print("\n================================")
     print("PASS ANALYSIS COMPLETE")
