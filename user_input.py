@@ -1,7 +1,9 @@
-
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
+
+# Geographic coordinates for five cities in each supported US time zone.
+# Each city is stored as (latitude, longitude) in decimal degrees.
 CITIES = {
     "Eastern": {
         "New York": (40.7128, -74.0060),
@@ -52,6 +54,9 @@ CITIES = {
     }
 }
 
+
+# IANA time zone names allow Python to handle UTC offsets and
+# daylight saving time instead of using fixed hour differences.
 TIME_ZONES = {
     "Eastern": "America/New_York",
     "Central": "America/Chicago",
@@ -62,13 +67,15 @@ TIME_ZONES = {
 }
 
 
+# Collects the user's location and date range for the satellite analysis.
+# Returns the selected information for the other program modules.
 def get_user_inputs():
 
     print("================================")
     print("     NASA SATELLITE TRACKER")
     print("================================")
 
-    # Select time zone
+    # Display available time zones and validate the user's selection.
     zones = list(TIME_ZONES.keys())
 
     print("\nSelect your US time zone:")
@@ -89,7 +96,7 @@ def get_user_inputs():
 
         print("Please enter a valid number.")
 
-    # Select city
+    # Display only the cities within the selected time zone.
     cities = list(CITIES[selected_zone].keys())
 
     print("\nSelect your city:")
@@ -110,13 +117,16 @@ def get_user_inputs():
 
         print("Please enter a valid number.")
 
-    # Retrieve coordinates
+    # Retrieve the geographic coordinates associated with the city.
+    # These coordinates are used for the satellite analysis and visualization.
     latitude, longitude = CITIES[selected_zone][selected_city]
 
-    # Get selected time zone
+    # Get the selected city's time zone.
     local_timezone = ZoneInfo(TIME_ZONES[selected_zone])
 
-    # Get start and end dates
+    # Ask the user for the beginning and ending dates.
+    # Dates must use YYYY-MM-DD format, and the end cannot be earlier
+    # than the start date.
     while True:
         try:
             start_date = datetime.strptime(
@@ -138,7 +148,8 @@ def get_user_inputs():
         except ValueError:
             print("Please enter valid dates.")
 
-    # Convert local dates to UTC
+    # Convert the selected dates into timezone-aware datetime objects.
+    # The start includes midnight and the end includes the entire final day.
     local_start = datetime.combine(
         start_date,
         time.min,
@@ -151,6 +162,9 @@ def get_user_inputs():
         tzinfo=local_timezone
     )
 
+    # NASA API requests use UTC, so convert both local dates to UTC.
+    # ZoneInfo applies the correct time zone offset for each date,
+    # including daylight saving time when applicable.
     utc_start = local_start.astimezone(ZoneInfo("UTC"))
     utc_end = local_end.astimezone(ZoneInfo("UTC"))
 
@@ -165,6 +179,8 @@ def get_user_inputs():
     print("Start:", utc_start)
     print("End:", utc_end)
 
+    # Return the user's selections in a dictionary so the other modules
+    # can access the location, time zone, coordinates, and date range.
     return {
         "city": selected_city,
         "timezone": selected_zone,
