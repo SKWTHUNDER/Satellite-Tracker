@@ -1,0 +1,17 @@
+
+# NASA SSCWeb API
+URL = "https://sscweb.gsfc.nasa.gov/WS/sscr/2/locations"
+BASE_URL = URL.rsplit("/", 1)[0]
+
+# SATELLITES
+SATELLITES = ["iss", "themisa", "themisb"]
+
+# REQUEST BOTH COORDINATE SYSTEMS
+COORDINATE_SYSTEMS = "gse,geo"
+
+# USE EVERY AVAILABLE DATA POINT
+RESOLUTION_FACTOR = 1
+
+# VIEWING CONDITIONS
+MIN_ELEVATION_DEG = 10
+SUN_ALTITUDE_LIMIT = -6
