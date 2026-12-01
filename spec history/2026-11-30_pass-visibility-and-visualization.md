@@ -1,6 +1,6 @@
 # Pass Selection, Nighttime Visibility, and Visualization Refinements
 
-**Date:** December 1, 2026  
+**Date:** November 30, 2026  
 **Record status:** Reconstructed from the project discussion on this date; prompt summaries are paraphrased, not verbatim.
 
 ## Specification changes
