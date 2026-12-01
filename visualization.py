@@ -18,32 +18,19 @@ def visualize_satellites(satellite_tables, user_data):
 
     x = display_earth_radius * np.outer(np.cos(u), np.sin(v))
     y = display_earth_radius * np.outer(np.sin(u), np.sin(v))
-    z = display_earth_radius * np.outer(np.ones(np.size(u)), np.cos(v))
+    z = display_earth_radius * np.outer(
+        np.ones(np.size(u)), np.cos(v)
+    )
 
     ax.plot_surface(
         x, y, z,
         cmap="Blues",
-        alpha=0.75,
-        linewidth=0.2,
+        alpha=0.65,
+        linewidth=0,
         antialiased=True
     )
 
-    # Draw equator
-    equator_x = display_earth_radius * np.cos(u)
-    equator_y = display_earth_radius * np.sin(u)
-    equator_z = np.zeros_like(u)
-
-    ax.plot(
-        equator_x,
-        equator_y,
-        equator_z,
-        color="white",
-        linestyle="--",
-        linewidth=0.8,
-        label="Equator"
-    )
-
-    # Calculate city position on Earth
+    # Calculate selected city position
     latitude = np.radians(user_data["latitude"])
     longitude = np.radians(user_data["longitude"])
 
@@ -61,21 +48,26 @@ def visualize_satellites(satellite_tables, user_data):
         marker="*",
         s=180,
         edgecolors="black",
-        label=f'{user_data["city"]} (Selected Location)'
+        label=user_data["city"]
     )
 
-    # Plot satellite trajectories
-    colors = plt.cm.tab10(np.linspace(0, 1, max(len(satellite_tables), 1)))
+    # Plot one continuous line for each satellite
+    colors = plt.cm.tab10(
+        np.linspace(0, 1, max(len(satellite_tables), 1))
+    )
+
     max_orbit_radius = 0
 
-    for i, (satellite_name, data) in enumerate(satellite_tables.items()):
+    for i, (satellite_name, data) in enumerate(
+        satellite_tables.items()
+    ):
 
         if data.empty:
             continue
 
-        coordinates = data[["GEO_X", "GEO_Y", "GEO_Z"]].to_numpy(
-            dtype=float
-        )
+        coordinates = data[
+            ["GEO_X", "GEO_Y", "GEO_Z"]
+        ].to_numpy(dtype=float)
 
         valid_rows = np.all(np.isfinite(coordinates), axis=1)
         coordinates = coordinates[valid_rows]
@@ -87,48 +79,30 @@ def visualize_satellites(satellite_tables, user_data):
         satellite_y = coordinates[:, 1]
         satellite_z = coordinates[:, 2]
 
-        # Find the maximum orbital distance for graph boundaries
         distances = np.sqrt(
-            satellite_x**2 + satellite_y**2 + satellite_z**2
+            satellite_x**2 +
+            satellite_y**2 +
+            satellite_z**2
         )
 
-        max_orbit_radius = max(max_orbit_radius, np.max(distances))
+        max_orbit_radius = max(
+            max_orbit_radius,
+            np.max(distances)
+        )
 
-        # Plot satellite trajectory
+        # One solid trajectory line per satellite
         ax.plot(
             satellite_x,
             satellite_y,
             satellite_z,
             color=colors[i],
-            linewidth=1.8,
-            label=f"{satellite_name} Orbit"
+            linewidth=2.8,
+            linestyle="-",
+            alpha=1.0,
+            label=satellite_name
         )
 
-        # Mark starting position with a circle
-        ax.scatter(
-            satellite_x[0],
-            satellite_y[0],
-            satellite_z[0],
-            color=colors[i],
-            marker="o",
-            s=55,
-            edgecolors="black",
-            label=f"{satellite_name} Start (Circle)"
-        )
-
-        # Mark ending position with an X
-        ax.scatter(
-            satellite_x[-1],
-            satellite_y[-1],
-            satellite_z[-1],
-            color=colors[i],
-            marker="x",
-            s=75,
-            linewidths=2,
-            label=f"{satellite_name} End (Cross)"
-        )
-
-    # Keep graph boundaries based on the actual satellite positions
+    # Set graph boundaries
     max_range = max(
         max_orbit_radius * 1.30,
         earth_radius * 1.30
@@ -146,7 +120,6 @@ def visualize_satellites(satellite_tables, user_data):
         azim=user_data["longitude"] + 45
     )
 
-    # Labels and title
     ax.set_xlabel("GEO X (km)")
     ax.set_ylabel("GEO Y (km)")
     ax.set_zlabel("GEO Z (km)")
@@ -160,10 +133,10 @@ def visualize_satellites(satellite_tables, user_data):
     ax.legend(
         loc="upper left",
         bbox_to_anchor=(1.02, 1),
-        fontsize=8
+        fontsize=9
     )
 
-    # Interactive zoom using mouse scroll
+    # Mouse scroll zoom
     def zoom(event):
 
         if event.button == "up":
@@ -202,7 +175,7 @@ def visualize_satellites(satellite_tables, user_data):
 
     fig.canvas.mpl_connect("scroll_event", zoom)
 
-    # Keyboard zoom controls and reset
+    # Keyboard zoom and reset
     def keyboard_controls(event):
 
         current_xlim = ax.get_xlim3d()
@@ -245,7 +218,10 @@ def visualize_satellites(satellite_tables, user_data):
 
         fig.canvas.draw_idle()
 
-    fig.canvas.mpl_connect("key_press_event", keyboard_controls)
+    fig.canvas.mpl_connect(
+        "key_press_event",
+        keyboard_controls
+    )
 
     plt.tight_layout()
     plt.show()
