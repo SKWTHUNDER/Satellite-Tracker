@@ -1,4 +1,3 @@
-
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -7,161 +6,129 @@ from config import EARTH_RADIUS_KM
 
 def visualize_satellites(satellite_tables, user_data):
 
-    fig = plt.figure(figsize=(13, 11))
-
-    ax = fig.add_subplot(
-        111,
-        projection="3d"
-    )
-
     earth_radius = EARTH_RADIUS_KM
+    display_earth_radius = earth_radius * 0.55
 
-    # CREATE EARTH
+    fig = plt.figure(figsize=(12, 10))
+    ax = fig.add_subplot(111, projection="3d")
+
+    # Draw Earth
     u = np.linspace(0, 2 * np.pi, 100)
     v = np.linspace(0, np.pi, 100)
 
-    x_earth = earth_radius * np.outer(
-        np.cos(u),
-        np.sin(v)
-    )
+    x = display_earth_radius * np.outer(np.cos(u), np.sin(v))
+    y = display_earth_radius * np.outer(np.sin(u), np.sin(v))
+    z = display_earth_radius * np.outer(np.ones(np.size(u)), np.cos(v))
 
-    y_earth = earth_radius * np.outer(
-        np.sin(u),
-        np.sin(v)
-    )
-
-    z_earth = earth_radius * np.outer(
-        np.ones(np.size(u)),
-        np.cos(v)
-    )
-
-    # DRAW EARTH
     ax.plot_surface(
-        x_earth,
-        y_earth,
-        z_earth,
-        color="royalblue",
-        alpha=0.85,
-        edgecolor="none",
-        shade=True
+        x, y, z,
+        cmap="Blues",
+        alpha=0.75,
+        linewidth=0.2,
+        antialiased=True
     )
 
-    # EQUATOR
-    theta = np.linspace(
-        0,
-        2 * np.pi,
-        200
-    )
+    # Draw equator
+    equator_x = display_earth_radius * np.cos(u)
+    equator_y = display_earth_radius * np.sin(u)
+    equator_z = np.zeros_like(u)
 
     ax.plot(
-        earth_radius * np.cos(theta),
-        earth_radius * np.sin(theta),
-        np.zeros_like(theta),
+        equator_x,
+        equator_y,
+        equator_z,
         color="white",
-        linewidth=1.2,
-        alpha=0.8
+        linestyle="--",
+        linewidth=0.8,
+        label="Equator"
     )
 
-    # PLOT SATELLITE TRAJECTORIES
-    all_positions = []
+    # Calculate city position on Earth
+    latitude = np.radians(user_data["latitude"])
+    longitude = np.radians(user_data["longitude"])
 
-    for sat_id, df in satellite_tables.items():
+    location_radius = display_earth_radius * 1.015
 
-        positions = df[
-            ["GEO_X", "GEO_Y", "GEO_Z"]
-        ].to_numpy(dtype=float)
-
-        all_positions.append(positions)
-
-        # SATELLITE ORBITAL PATH
-        ax.plot(
-            df["GEO_X"],
-            df["GEO_Y"],
-            df["GEO_Z"],
-            label=f"{sat_id} Orbit",
-            linewidth=2.5
-        )
-
-        # STARTING POSITION
-        ax.scatter(
-            df["GEO_X"].iloc[0],
-            df["GEO_Y"].iloc[0],
-            df["GEO_Z"].iloc[0],
-            s=65,
-            marker="o",
-            edgecolors="black",
-            label=f"{sat_id} Start (Circle)"
-        )
-
-        # ENDING POSITION
-        ax.scatter(
-            df["GEO_X"].iloc[-1],
-            df["GEO_Y"].iloc[-1],
-            df["GEO_Z"].iloc[-1],
-            s=85,
-            marker="X",
-            edgecolors="black",
-            label=f"{sat_id} End (Cross)"
-        )
-
-    # SELECTED CITY MARKER
-    lat = np.radians(
-        user_data["latitude"]
-    )
-
-    lon = np.radians(
-        user_data["longitude"]
-    )
-
-    location_radius = earth_radius * 1.015
-
-    location_x = (
-        location_radius
-        * np.cos(lat)
-        * np.cos(lon)
-    )
-
-    location_y = (
-        location_radius
-        * np.cos(lat)
-        * np.sin(lon)
-    )
-
-    location_z = (
-        location_radius
-        * np.sin(lat)
-    )
+    city_x = location_radius * np.cos(latitude) * np.cos(longitude)
+    city_y = location_radius * np.cos(latitude) * np.sin(longitude)
+    city_z = location_radius * np.sin(latitude)
 
     ax.scatter(
-        location_x,
-        location_y,
-        location_z,
+        city_x,
+        city_y,
+        city_z,
         color="gold",
-        edgecolors="black",
         marker="*",
-        s=220,
-        depthshade=False,
-        label=f"Selected Location: {user_data['city']}"
+        s=180,
+        edgecolors="black",
+        label=f'{user_data["city"]} (Selected Location)'
     )
 
-    # AXIS LABELS
-    ax.set_xlabel("X (km)")
-    ax.set_ylabel("Y (km)")
-    ax.set_zlabel("Z (km)")
+    # Plot satellite trajectories
+    colors = plt.cm.tab10(np.linspace(0, 1, max(len(satellite_tables), 1)))
+    max_orbit_radius = 0
 
-    ax.set_title(
-        "3D Earth and Satellite Orbital Trajectories",
-        fontsize=15,
-        pad=20
-    )
+    for i, (satellite_name, data) in enumerate(satellite_tables.items()):
 
-    # CALCULATE SCALE TO SHOW ALL ORBITAL ARCS
-    all_positions = np.vstack(all_positions)
+        if data.empty:
+            continue
 
-    max_orbit_radius = np.nanmax(
-        np.linalg.norm(all_positions, axis=1)
-    )
+        coordinates = data[["GEO_X", "GEO_Y", "GEO_Z"]].to_numpy(
+            dtype=float
+        )
 
+        valid_rows = np.all(np.isfinite(coordinates), axis=1)
+        coordinates = coordinates[valid_rows]
+
+        if len(coordinates) == 0:
+            continue
+
+        satellite_x = coordinates[:, 0]
+        satellite_y = coordinates[:, 1]
+        satellite_z = coordinates[:, 2]
+
+        # Find the maximum orbital distance for graph boundaries
+        distances = np.sqrt(
+            satellite_x**2 + satellite_y**2 + satellite_z**2
+        )
+
+        max_orbit_radius = max(max_orbit_radius, np.max(distances))
+
+        # Plot satellite trajectory
+        ax.plot(
+            satellite_x,
+            satellite_y,
+            satellite_z,
+            color=colors[i],
+            linewidth=1.8,
+            label=f"{satellite_name} Orbit"
+        )
+
+        # Mark starting position with a circle
+        ax.scatter(
+            satellite_x[0],
+            satellite_y[0],
+            satellite_z[0],
+            color=colors[i],
+            marker="o",
+            s=55,
+            edgecolors="black",
+            label=f"{satellite_name} Start (Circle)"
+        )
+
+        # Mark ending position with an X
+        ax.scatter(
+            satellite_x[-1],
+            satellite_y[-1],
+            satellite_z[-1],
+            color=colors[i],
+            marker="x",
+            s=75,
+            linewidths=2,
+            label=f"{satellite_name} End (Cross)"
+        )
+
+    # Keep graph boundaries based on the actual satellite positions
     max_range = max(
         max_orbit_radius * 1.30,
         earth_radius * 1.30
@@ -173,101 +140,112 @@ def visualize_satellites(satellite_tables, user_data):
 
     ax.set_box_aspect((1, 1, 1))
 
-    # CAMERA POSITION
-    city_azimuth = np.degrees(
-        np.arctan2(
-            location_y,
-            location_x
-        )
-    )
-
+    # Set viewing angle toward selected city
     ax.view_init(
         elev=25,
-        azim=city_azimuth
+        azim=user_data["longitude"] + 45
     )
 
-    # LEGEND
+    # Labels and title
+    ax.set_xlabel("GEO X (km)")
+    ax.set_ylabel("GEO Y (km)")
+    ax.set_zlabel("GEO Z (km)")
+
+    ax.set_title(
+        f'Satellite Trajectories Above {user_data["city"]}',
+        fontsize=14,
+        pad=20
+    )
+
     ax.legend(
         loc="upper left",
+        bbox_to_anchor=(1.02, 1),
         fontsize=8
     )
 
-    # INTERACTIVE ZOOM
-    current_range = [max_range]
+    # Interactive zoom using mouse scroll
+    def zoom(event):
 
-    def zoom_graph(factor):
+        if event.button == "up":
+            scale = 0.85
+        elif event.button == "down":
+            scale = 1.18
+        else:
+            return
 
-        current_range[0] *= factor
+        current_xlim = ax.get_xlim3d()
+        current_ylim = ax.get_ylim3d()
+        current_zlim = ax.get_zlim3d()
 
-        ax.set_xlim(
-            -current_range[0],
-            current_range[0]
+        center_x = sum(current_xlim) / 2
+        center_y = sum(current_ylim) / 2
+        center_z = sum(current_zlim) / 2
+
+        width_x = (current_xlim[1] - current_xlim[0]) * scale
+        width_y = (current_ylim[1] - current_ylim[0]) * scale
+        width_z = (current_zlim[1] - current_zlim[0]) * scale
+
+        ax.set_xlim3d(
+            center_x - width_x / 2,
+            center_x + width_x / 2
         )
-
-        ax.set_ylim(
-            -current_range[0],
-            current_range[0]
+        ax.set_ylim3d(
+            center_y - width_y / 2,
+            center_y + width_y / 2
         )
-
-        ax.set_zlim(
-            -current_range[0],
-            current_range[0]
+        ax.set_zlim3d(
+            center_z - width_z / 2,
+            center_z + width_z / 2
         )
 
         fig.canvas.draw_idle()
 
-    # MOUSE SCROLL
-    def on_scroll(event):
+    fig.canvas.mpl_connect("scroll_event", zoom)
 
-        if event.inaxes != ax:
-            return
+    # Keyboard zoom controls and reset
+    def keyboard_controls(event):
 
-        if event.button == "up":
-
-            zoom_graph(0.85)
-
-        elif event.button == "down":
-
-            zoom_graph(1.18)
-
-    # KEYBOARD CONTROLS
-    def on_key(event):
+        current_xlim = ax.get_xlim3d()
+        current_ylim = ax.get_ylim3d()
+        current_zlim = ax.get_zlim3d()
 
         if event.key in ["+", "="]:
-
-            zoom_graph(0.85)
-
-        elif event.key in ["-", "_"]:
-
-            zoom_graph(1.18)
-
-        elif event.key in ["0", "r"]:
-
-            current_range[0] = max_range
-
+            scale = 0.8
+        elif event.key == "-":
+            scale = 1.25
+        elif event.key == "0":
             ax.set_xlim(-max_range, max_range)
             ax.set_ylim(-max_range, max_range)
             ax.set_zlim(-max_range, max_range)
-
             fig.canvas.draw_idle()
+            return
+        else:
+            return
 
-    fig.canvas.mpl_connect(
-        "scroll_event",
-        on_scroll
-    )
+        center_x = sum(current_xlim) / 2
+        center_y = sum(current_ylim) / 2
+        center_z = sum(current_zlim) / 2
 
-    fig.canvas.mpl_connect(
-        "key_press_event",
-        on_key
-    )
+        width_x = (current_xlim[1] - current_xlim[0]) * scale
+        width_y = (current_ylim[1] - current_ylim[0]) * scale
+        width_z = (current_zlim[1] - current_zlim[0]) * scale
 
-    fig.text(
-        0.5,
-        0.015,
-        "Scroll to zoom | Drag to rotate | + / - to zoom | 0 to reset",
-        ha="center",
-        fontsize=9
-    )
+        ax.set_xlim3d(
+            center_x - width_x / 2,
+            center_x + width_x / 2
+        )
+        ax.set_ylim3d(
+            center_y - width_y / 2,
+            center_y + width_y / 2
+        )
+        ax.set_zlim3d(
+            center_z - width_z / 2,
+            center_z + width_z / 2
+        )
+
+        fig.canvas.draw_idle()
+
+    fig.canvas.mpl_connect("key_press_event", keyboard_controls)
 
     plt.tight_layout()
     plt.show()
