@@ -12,14 +12,14 @@ from config import (
 
 MAX_PASSES_TO_REPORT = 3
 
-
+# Convert UTC time to the user's local time
 def format_local_time(timestamp, timezone):
 
     return pd.Timestamp(timestamp).tz_convert(
         timezone
     ).strftime("%a, %b %d, %Y at %I:%M:%S %p %Z")
 
-
+# Convert latitude and longitude into a 3D position
 def observer_position(latitude, longitude):
 
     lat = np.radians(latitude)
@@ -35,7 +35,7 @@ def observer_position(latitude, longitude):
 
     return observer, up
 
-
+# Calculate the Sun's position and elevation
 def solar_geometry(times, latitude, longitude):
 
     seconds = (
@@ -165,7 +165,7 @@ def solar_geometry(times, latitude, longitude):
 
     return sun_altitude, sun_vectors
 
-
+# Group consecutive data points into passes
 def find_groups(mask, times):
 
     indices = np.flatnonzero(mask)
@@ -210,7 +210,7 @@ def find_groups(mask, times):
         split_points
     )
 
-
+# Select evenly spaced records
 def evenly_spaced_records(records, count):
 
     if count <= 0 or not records:
@@ -231,7 +231,7 @@ def evenly_spaced_records(records, count):
         for i in selected_indices
     ]
 
-
+# Select up to three passes and prioritize nighttime viewing
 def select_passes_to_report(pass_records):
 
     if len(pass_records) <= MAX_PASSES_TO_REPORT:
@@ -279,7 +279,7 @@ def select_passes_to_report(pass_records):
 
     return selected
 
-
+# Calculate satellite distances, elevation, and viewing opportunities
 def analyze_satellites(satellite_tables, user_data):
 
     print("\n================================")
@@ -571,6 +571,13 @@ def analyze_satellites(satellite_tables, user_data):
             peak = record["peak"]
             closest_pass = record["closest_pass"]
             night_groups = record["night_groups"]
+            # Check viewing conditions for the current pass
+            dark_sky = (
+                pass_data["Sun Elevation (degrees)"].to_numpy()
+                <= SUN_ALTITUDE_LIMIT
+            )
+
+            satellite_sunlit = pass_data["Sunlit"].to_numpy()
 
             print("\n--------------------------------")
             print("PASS", pass_number)
